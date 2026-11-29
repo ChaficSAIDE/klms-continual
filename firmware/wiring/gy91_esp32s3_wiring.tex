@@ -1,0 +1,83 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,landscape,margin=14mm]{geometry}
+\usepackage{tikz,booktabs,xcolor,helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usetikzlibrary{positioning,calc}
+\pagestyle{empty}
+\definecolor{cpwr}{HTML}{D7263D}
+\definecolor{cgnd}{HTML}{222222}
+\definecolor{csck}{HTML}{F4A300}
+\definecolor{cmosi}{HTML}{1B998B}
+\definecolor{cmiso}{HTML}{3A6EA5}
+\definecolor{ccs}{HTML}{8E44AD}
+\definecolor{ccsb}{HTML}{6D9F24}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries GY-91 (MPU-9250 + BMP280) $\to$ ESP32-S3, SPI wiring}\\[2pt]
+{\large KLMS-Continual firmware, \texttt{firmware/main/mpu9250.h}}
+\end{center}
+\vspace{-2mm}
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=0.88cm,
+  pin/.style={circle,fill=white,draw=black,inner sep=1.6pt},
+  wire/.style={line width=2.4pt,rounded corners=4pt}]
+  % GY-91 board
+  \fill[blue!55!black] (0,0) rectangle (4.2,9);
+  \node[white,font=\bfseries\Large] at (2.1,8.35) {GY-91};
+  \node[white,font=\small,align=center] at (2.1,1.0) {MPU-9250\\+ BMP280};
+  \foreach \n/\lab [count=\i] in {VIN/VIN,V3/3V3,GND/GND,SCL/SCL,SDA/SDA,SDO/{SDO / SAO},NCS/NCS,CSB/CSB} {
+    \pgfmathsetmacro{\yy}{8.0-\i*0.8}
+    \node[pin] (g\n) at (4.2,\yy) {};
+    \node[white,anchor=east,font=\bfseries] at (3.95,\yy) {\lab};
+  }
+  % ESP32 board
+  \fill[black!80] (14,-0.2) rectangle (18.6,9.2);
+  \node[white,font=\bfseries\Large] at (16.3,8.5) {ESP32-S3};
+  \node[white,font=\small,align=center] at (16.3,0.6) {16 MB flash\\8 MB PSRAM};
+  \foreach \n/\lab [count=\i] in {P3/3V3,PG/GND,G12/GPIO 12,G11/GPIO 11,G13/GPIO 13,G10/GPIO 10,G14/GPIO 14} {
+    \pgfmathsetmacro{\yy}{8.0-(\i+(\i>1?1:0))*0.8}
+    \node[pin] (e\n) at (14,\yy) {};
+    \node[white,anchor=west,font=\bfseries] at (14.25,\yy) {\lab};
+  }
+  % wires
+  \draw[wire,cpwr]  (gVIN) -- (eP3)  node[pos=0.5,above,black,font=\small]{3.3 V power};
+  \draw[wire,cgnd]  (gGND) -- (ePG)  node[pos=0.5,above,black,font=\small]{ground};
+  \draw[wire,csck]  (gSCL) -- (eG12) node[pos=0.5,above,black,font=\small]{SCLK (clock)};
+  \draw[wire,cmosi] (gSDA) -- (eG11) node[pos=0.5,above,black,font=\small]{MOSI (ESP $\to$ sensor)};
+  \draw[wire,cmiso] (gSDO) -- (eG13) node[pos=0.5,above,black,font=\small]{MISO (sensor $\to$ ESP)};
+  \draw[wire,ccs]   (gNCS) -- (eG10) node[pos=0.5,above,black,font=\small]{CS, MPU-9250};
+  \draw[wire,ccsb]  (gCSB) -- (eG14) node[pos=0.5,above,black,font=\small]{CS, BMP280 (held high)};
+  \node[font=\small,anchor=west] at (4.5,6.4) {\textit{not connected}};
+\end{tikzpicture}
+\end{center}
+\vspace{3mm}
+\begin{minipage}[t]{0.47\linewidth}\vspace{0pt}
+\renewcommand{\arraystretch}{1.25}
+\small\begin{tabular}{lll}
+\toprule
+\textbf{GY-91 pin} & \textbf{ESP32-S3} & \textbf{Role} \\
+\midrule
+VIN       & 3V3      & power (3.3 V) \\
+3V3       & ---      & leave unconnected \\
+GND       & GND      & ground \\
+SCL       & GPIO 12  & SPI clock (SCLK) \\
+SDA       & GPIO 11  & SPI data in (MOSI) \\
+SDO / SAO & GPIO 13  & SPI data out (MISO) \\
+NCS       & GPIO 10  & MPU-9250 chip select \\
+CSB       & GPIO 14  & BMP280 chip select \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\linewidth}\vspace{0pt}
+\small\textbf{Notes}
+\begin{itemize}\setlength\topsep{2pt}\setlength\itemsep{2pt}
+\item Power VIN from the ESP32-S3 \textbf{3V3} pin. Do not use 5 V.
+\item Leave the module's own 3V3 pin unconnected (it is its regulator output).
+\item Keep wires short (under 15 cm) and connect GND first.
+\item The pin names SCL/SDA on the GY-91 are its I\textsuperscript{2}C names; in SPI mode they carry the clock and MOSI.
+\item CSB must be wired: the firmware drives it high so the BMP280 stays off the shared MISO line.
+\item The firmware tries SPI first and falls back to I\textsuperscript{2}C (address 0x68, 400 kHz) on the same SCL/SDA wires if SPI reads fail; SDO and NCS are then not needed. Pins can be changed in \texttt{main/mpu9250.h}.
+\item Expected boot output: \texttt{WHO\_AM\_I = 0x71} (MPU-9250) or 0x70 (MPU-6500, common on GY-91 boards), about 1000 Hz, and $|a|\approx 1$ g at rest.
+\end{itemize}
+\end{minipage}
+\end{document}
